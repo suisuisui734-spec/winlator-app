@@ -175,6 +175,15 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             // Resolve the selected runtime after switching the active container symlink.
             rootFS = RootFS.find(this);
 
+            // A WCP import is not sufficient to launch Proton: this build does not
+            // yet provide the Proton-specific startup adapter. Stop cleanly before
+            // Wine setup touches a Proton prefix or the generic Wine launcher runs.
+            if (rootFS.isProtonRuntime() || !rootFS.isRuntimeAvailable()) {
+                AppUtils.showToast(this, "Runtime Proton belum siap dijalankan. Gunakan container Wine bawaan sementara.");
+                finish();
+                return;
+            }
+
             boolean wineprefixNeedsUpdate = container.getExtra("wineprefixNeedsUpdate").equals("t");
             if (wineprefixNeedsUpdate) {
                 preloaderDialog.show(R.string.updating_system_files);
