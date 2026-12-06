@@ -16,6 +16,7 @@ import com.winlator.core.FileUtils;
 import com.winlator.core.GeneralComponents;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.ProcessHelper;
+import com.winlator.core.ProtonLaunchAdapter;
 import com.winlator.widget.LogView;
 import com.winlator.xconnector.UnixSocketConfig;
 import com.winlator.xenvironment.EnvironmentComponent;
@@ -110,9 +111,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.put("PATH", runtimePath);
         envVars.put("LD_LIBRARY_PATH", rootFS.getLibDir().getPath());
         StringBuilder box64LibraryPath = new StringBuilder(rootDir+"/lib/x86_64-linux-gnu");
-        File runtimeDir = new File(rootDir.getPath()+rootFS.getWinePath());
-        appendExistingLibraryPath(box64LibraryPath, new File(runtimeDir, "lib"));
-        appendExistingLibraryPath(box64LibraryPath, new File(runtimeDir, "lib64"));
+        // Preserve the original built-in Wine lookup path. Only external runtimes
+        // may add their private libraries to Box64's search path.
+        if (!"/opt/wine".equals(rootFS.getWinePath())) {
+            File runtimeDir = new File(rootDir.getPath()+rootFS.getWinePath());
+            appendExistingLibraryPath(box64LibraryPath, new File(runtimeDir, "lib"));
+            appendExistingLibraryPath(box64LibraryPath, new File(runtimeDir, "lib64"));
+        }
         String requiredBox64LibraryPath = box64LibraryPath.toString();
         envVars.put("BOX64_LD_LIBRARY_PATH", requiredBox64LibraryPath);
         envVars.put("ANDROID_SYSVSHM_SERVER", rootDir+UnixSocketConfig.SYSVSHM_SERVER_PATH);
@@ -129,6 +134,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.put("PATH", appendPath(runtimePath, customPath));
         // Preserve user library additions without allowing them to hide runtime libraries.
         envVars.put("BOX64_LD_LIBRARY_PATH", appendPath(requiredBox64LibraryPath, customBox64LibraryPath));
+
+        if (rootFS.isProtonRuntime() && !ProtonLaunchAdapter.configure(rootFS, envVars)) {
+            Log.e("GuestProgramLauncher", "Proton runtime or its container prefix failed validation");
+            return -1;
+        }
 
         File shmDir = new File(rootDir, "/tmp/shm");
         if (!shmDir.isDirectory()) shmDir.mkdirs();

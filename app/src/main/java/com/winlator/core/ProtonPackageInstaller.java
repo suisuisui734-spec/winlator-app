@@ -224,8 +224,8 @@ public final class ProtonPackageInstaller {
     /**
      * Creates a container prefix from the installed Proton runtime and copies
      * that runtime's PE DLLs into the prefix, matching the x86_64 upstream layout.
-     * This method is intentionally not wired into runtime selection until the
-     * Proton launch adapter is implemented.
+     * ContainerManager calls this during Proton container creation so the
+     * selected runtime and its matching prefix are installed together.
      */
     public static void installContainerPrefix(File runtimeRoot, File containerDir) throws IOException {
         if (runtimeRoot == null || containerDir == null || !runtimeRoot.isDirectory()) {

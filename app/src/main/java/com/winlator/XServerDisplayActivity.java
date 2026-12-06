@@ -52,6 +52,7 @@ import com.winlator.core.GeneralComponents;
 import com.winlator.core.KeyValueSet;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.PreloaderDialog;
+import com.winlator.core.ProtonLaunchAdapter;
 import com.winlator.core.ProcessHelper;
 import com.winlator.core.StringUtils;
 import com.winlator.core.TarCompressorUtils;
@@ -175,7 +176,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             // Resolve the selected runtime after switching the active container symlink.
             rootFS = RootFS.find(this);
 
-            boolean wineprefixNeedsUpdate = container.getExtra("wineprefixNeedsUpdate").equals("t");
+            if (!rootFS.isRuntimeAvailable() ||
+                    (rootFS.isProtonRuntime() && !ProtonLaunchAdapter.isContainerPrefixValid(rootFS))) {
+                AppUtils.showToast(this, rootFS.isProtonRuntime() ?
+                        "Runtime Proton atau prefix container tidak valid. Periksa ulang paket WCP." :
+                        "Runtime yang dipilih tidak tersedia. Gunakan runtime Wine yang terpasang.");
+                finish();
+                return;
+            }
+
+            boolean wineprefixNeedsUpdate = !rootFS.isProtonRuntime() && container.getExtra("wineprefixNeedsUpdate").equals("t");
             if (wineprefixNeedsUpdate) {
                 preloaderDialog.show(R.string.updating_system_files);
                 WineUtils.updateWineprefix(this, (status) -> {
@@ -277,7 +287,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         Executors.newSingleThreadExecutor().execute(() -> {
             if (!isGenerateWineprefix()) {
-                setupWineSystemFiles();
+                if (rootFS.isProtonRuntime()) setupProtonSystemFiles();
+                else setupWineSystemFiles();
                 extractGraphicsDriverFiles();
                 changeWineAudioDriver();
             }
@@ -448,6 +459,20 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
         else AppUtils.restartApplication(this);
         ForegroundService.stopSession(this);
+    }
+
+    private void setupProtonSystemFiles() {
+        String appVersion = String.valueOf(AppUtils.getVersionCode(this));
+        String rfsVersion = String.valueOf(rootFS.getVersion());
+        if (!container.getExtra("protonAppVersion").equals(appVersion) ||
+                !container.getExtra("rfsVersion").equals(rfsVersion)) {
+            // Install Winlator's helper executables and compatibility registry
+            // tweaks without replacing Proton's Wine DLLs with built-in Wine files.
+            applyGeneralPatches(container);
+            container.putExtra("protonAppVersion", appVersion);
+            container.putExtra("rfsVersion", rfsVersion);
+            container.saveData();
+        }
     }
 
     private void setupWineSystemFiles() {
