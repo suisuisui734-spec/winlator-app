@@ -464,12 +464,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private void setupProtonSystemFiles() {
         String appVersion = String.valueOf(AppUtils.getVersionCode(this));
         String rfsVersion = String.valueOf(rootFS.getVersion());
-        if (!container.getExtra("appVersion").equals(appVersion) ||
+        if (!container.getExtra("protonAppVersion").equals(appVersion) ||
                 !container.getExtra("rfsVersion").equals(rfsVersion)) {
             // Install Winlator's helper executables and compatibility registry
             // tweaks without replacing Proton's Wine DLLs with built-in Wine files.
             applyGeneralPatches(container);
-            container.putExtra("appVersion", appVersion);
+            container.putExtra("protonAppVersion", appVersion);
             container.putExtra("rfsVersion", rfsVersion);
             container.saveData();
         }
