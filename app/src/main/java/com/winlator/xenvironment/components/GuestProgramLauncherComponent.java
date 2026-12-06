@@ -16,6 +16,7 @@ import com.winlator.core.FileUtils;
 import com.winlator.core.GeneralComponents;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.ProcessHelper;
+import com.winlator.core.ProtonLaunchAdapter;
 import com.winlator.widget.LogView;
 import com.winlator.xconnector.UnixSocketConfig;
 import com.winlator.xenvironment.EnvironmentComponent;
@@ -129,6 +130,11 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         envVars.put("PATH", appendPath(runtimePath, customPath));
         // Preserve user library additions without allowing them to hide runtime libraries.
         envVars.put("BOX64_LD_LIBRARY_PATH", appendPath(requiredBox64LibraryPath, customBox64LibraryPath));
+
+        if (rootFS.isProtonRuntime() && !ProtonLaunchAdapter.configure(rootFS, envVars)) {
+            Log.e("GuestProgramLauncher", "Proton runtime or its container prefix failed validation");
+            return -1;
+        }
 
         File shmDir = new File(rootDir, "/tmp/shm");
         if (!shmDir.isDirectory()) shmDir.mkdirs();
