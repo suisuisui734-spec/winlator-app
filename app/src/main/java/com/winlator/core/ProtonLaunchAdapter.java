@@ -41,10 +41,12 @@ public final class ProtonLaunchAdapter {
         if (!isContainerPrefixValid(rootFS) || envVars == null) return false;
 
         File rootDir = rootFS.getRootDir();
-        File runtimeRoot = new File(rootDir, rootFS.getWinePath());
+        // RootFS paths are guest-absolute paths. Strip the leading slash before
+        // resolving them against the host root directory.
+        File runtimeRoot = resolveRootPath(rootDir, rootFS.getWinePath());
         File binDir = new File(runtimeRoot, "bin");
         File libDir = new File(runtimeRoot, "lib");
-        File prefix = new File(rootDir, RootFS.WINEPREFIX);
+        File prefix = resolveRootPath(rootDir, RootFS.WINEPREFIX);
         File wine = new File(binDir, "wine");
         if (!wine.isFile()) wine = new File(binDir, "wine64");
 
@@ -74,6 +76,12 @@ public final class ProtonLaunchAdapter {
         String box64LibraryPath = envVars.get("BOX64_LD_LIBRARY_PATH");
         envVars.put("BOX64_LD_LIBRARY_PATH", prependPath(libDir.getAbsolutePath(), box64LibraryPath));
         return true;
+    }
+
+    private static File resolveRootPath(File rootDir, String guestAbsolutePath) {
+        String relativePath = guestAbsolutePath.startsWith("/")
+                ? guestAbsolutePath.substring(1) : guestAbsolutePath;
+        return new File(rootDir, relativePath);
     }
 
     private static String joinPaths(List<String> paths) {
