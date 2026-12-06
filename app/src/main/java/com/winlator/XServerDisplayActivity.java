@@ -52,6 +52,7 @@ import com.winlator.core.GeneralComponents;
 import com.winlator.core.KeyValueSet;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.PreloaderDialog;
+import com.winlator.core.ProtonLaunchAdapter;
 import com.winlator.core.ProcessHelper;
 import com.winlator.core.StringUtils;
 import com.winlator.core.TarCompressorUtils;
@@ -175,16 +176,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             // Resolve the selected runtime after switching the active container symlink.
             rootFS = RootFS.find(this);
 
-            // A WCP import is not sufficient to launch Proton: this build does not
-            // yet provide the Proton-specific startup adapter. Stop cleanly before
-            // Wine setup touches a Proton prefix or the generic Wine launcher runs.
-            if (rootFS.isProtonRuntime() || !rootFS.isRuntimeAvailable()) {
-                AppUtils.showToast(this, "Runtime Proton belum siap dijalankan. Gunakan container Wine bawaan sementara.");
+            if (!rootFS.isRuntimeAvailable() ||
+                    (rootFS.isProtonRuntime() && !ProtonLaunchAdapter.isContainerPrefixValid(rootFS))) {
+                AppUtils.showToast(this, rootFS.isProtonRuntime() ?
+                        "Runtime Proton atau prefix container tidak valid. Periksa ulang paket WCP." :
+                        "Runtime yang dipilih tidak tersedia. Gunakan runtime Wine yang terpasang.");
                 finish();
                 return;
             }
 
-            boolean wineprefixNeedsUpdate = container.getExtra("wineprefixNeedsUpdate").equals("t");
+            boolean wineprefixNeedsUpdate = !rootFS.isProtonRuntime() && container.getExtra("wineprefixNeedsUpdate").equals("t");
             if (wineprefixNeedsUpdate) {
                 preloaderDialog.show(R.string.updating_system_files);
                 WineUtils.updateWineprefix(this, (status) -> {
@@ -286,9 +287,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         Executors.newSingleThreadExecutor().execute(() -> {
             if (!isGenerateWineprefix()) {
-                setupWineSystemFiles();
+                // Proton ships its own prefix/runtime DLL set. Do not apply the
+                // built-in Wine prefix patches over that environment.
+                if (!rootFS.isProtonRuntime()) setupWineSystemFiles();
                 extractGraphicsDriverFiles();
-                changeWineAudioDriver();
+                if (!rootFS.isProtonRuntime()) changeWineAudioDriver();
             }
             setupXEnvironment();
         });
