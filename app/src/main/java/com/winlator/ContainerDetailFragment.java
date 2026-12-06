@@ -188,7 +188,7 @@ public class ContainerDetailFragment extends Fragment {
                     return;
                 }
                 if (isProtonPackage) {
-                    AppUtils.showToast(context, "Proton WCP imported. Proton launch support is not ready yet; use Built-in Wine for now.");
+                    AppUtils.showToast(context, "Proton WCP imported. Reopen container settings and select the Proton runtime.");
                 }
                 else {
                     AppUtils.showToast(context, "Runtime installed. Reopen this screen to select it.");
@@ -249,6 +249,19 @@ public class ContainerDetailFragment extends Fragment {
             runtimeTypes.add(descriptor.isBuiltIn() ? "builtin" : "wine");
         }
 
+        File protonDirectory = new File(RootFS.find(context).getInstalledWineDir(), "runtimes/opt");
+        File[] protonRuntimes = protonDirectory.listFiles();
+        if (protonRuntimes != null) {
+            Arrays.sort(protonRuntimes, (left, right) -> left.getName().compareToIgnoreCase(right.getName()));
+            for (File protonRuntime : protonRuntimes) {
+                if (ProtonPackageInstaller.isValidInstalledRuntime(protonRuntime)) {
+                    runtimeNames.add("Proton · " + protonRuntime.getName());
+                    runtimeIds.add(protonRuntime.getName());
+                    runtimeTypes.add("proton");
+                }
+            }
+        }
+
         int selectedRuntimePosition = 0;
         String currentRuntimeId = isEditMode() ? container.getRuntimeId() : "builtin-wine";
         String currentRuntimeType = isEditMode() ? container.getRuntimeType() : "builtin";
@@ -268,7 +281,7 @@ public class ContainerDetailFragment extends Fragment {
         TextView runtimeStatus = view.findViewById(R.id.TVRuntimeStatus);
         if (isEditMode() && !currentRuntimeAvailable) {
             if ("proton".equals(currentRuntimeType)) {
-                runtimeStatus.setText("This Proton WCP is installed, but Proton launch support is not ready. This container is blocked to prevent crashes. Use Built-in Wine for now.");
+                runtimeStatus.setText("The selected Proton runtime is missing or invalid. Reimport the matching WCP package before launching this container.");
             }
             else {
                 runtimeStatus.setText("The saved runtime is unavailable or invalid. This container cannot safely start until its matching runtime is reinstalled.");
