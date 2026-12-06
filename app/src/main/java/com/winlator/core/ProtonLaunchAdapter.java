@@ -62,7 +62,7 @@ public final class ProtonLaunchAdapter {
             envVars.put("WINESERVER", wineserver.getAbsolutePath());
         }
         if (!dllPaths.isEmpty()) {
-            envVars.put("WINEDLLPATH", String.join(File.pathSeparator, dllPaths));
+            envVars.put("WINEDLLPATH", joinPaths(dllPaths));
         }
 
         envVars.put("PROTONPATH", runtimeRoot.getAbsolutePath());
@@ -75,6 +75,15 @@ public final class ProtonLaunchAdapter {
         String box64LibraryPath = envVars.get("BOX64_LD_LIBRARY_PATH");
         envVars.put("BOX64_LD_LIBRARY_PATH", prependPath(libDir.getAbsolutePath(), box64LibraryPath));
         return true;
+    }
+
+    private static String joinPaths(List<String> paths) {
+        StringBuilder result = new StringBuilder();
+        for (String path : paths) {
+            if (result.length() > 0) result.append(File.pathSeparator);
+            result.append(path);
+        }
+        return result.toString();
     }
 
     private static void addDirectory(List<String> paths, File directory) {
