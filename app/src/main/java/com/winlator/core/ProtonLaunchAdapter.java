@@ -19,8 +19,8 @@ public final class ProtonLaunchAdapter {
         if (rootFS == null || !rootFS.isProtonRuntime()) return false;
 
         File rootDir = rootFS.getRootDir();
-        File runtimeRoot = new File(rootDir, rootFS.getWinePath());
-        File prefix = new File(rootDir, RootFS.WINEPREFIX);
+        File runtimeRoot = new File(rootDir.getPath() + rootFS.getWinePath());
+        File prefix = new File(rootDir.getPath() + RootFS.WINEPREFIX);
         File wine = new File(new File(runtimeRoot, "bin"), "wine");
         File wine64 = new File(new File(runtimeRoot, "bin"), "wine64");
 
@@ -68,7 +68,6 @@ public final class ProtonLaunchAdapter {
         envVars.put("PROTONPATH", runtimeRoot.getAbsolutePath());
         envVars.put("SteamAppId", "0");
         envVars.put("SteamGameId", "0");
-        envVars.put("PROTON_DISABLE_NVAPI", "1");
 
         String libraryPath = envVars.get("LD_LIBRARY_PATH");
         envVars.put("LD_LIBRARY_PATH", prependPath(libDir.getAbsolutePath(), libraryPath));
