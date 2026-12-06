@@ -287,11 +287,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         Executors.newSingleThreadExecutor().execute(() -> {
             if (!isGenerateWineprefix()) {
-                // Proton ships its own prefix/runtime DLL set. Do not apply the
-                // built-in Wine prefix patches over that environment.
-                if (!rootFS.isProtonRuntime()) setupWineSystemFiles();
+                if (rootFS.isProtonRuntime()) setupProtonSystemFiles();
+                else setupWineSystemFiles();
                 extractGraphicsDriverFiles();
-                if (!rootFS.isProtonRuntime()) changeWineAudioDriver();
+                changeWineAudioDriver();
             }
             setupXEnvironment();
         });
@@ -460,6 +459,20 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
         else AppUtils.restartApplication(this);
         ForegroundService.stopSession(this);
+    }
+
+    private void setupProtonSystemFiles() {
+        String appVersion = String.valueOf(AppUtils.getVersionCode(this));
+        String rfsVersion = String.valueOf(rootFS.getVersion());
+        if (!container.getExtra("appVersion").equals(appVersion) ||
+                !container.getExtra("rfsVersion").equals(rfsVersion)) {
+            // Install Winlator's helper executables and compatibility registry
+            // tweaks without replacing Proton's Wine DLLs with built-in Wine files.
+            applyGeneralPatches(container);
+            container.putExtra("appVersion", appVersion);
+            container.putExtra("rfsVersion", rfsVersion);
+            container.saveData();
+        }
     }
 
     private void setupWineSystemFiles() {
