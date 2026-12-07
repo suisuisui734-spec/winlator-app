@@ -183,7 +183,7 @@ public final class RuntimeComponentRegistry {
     private static boolean isSameOrChild(File parent,File child) throws IOException {
         if(parent==null || child==null) return false;
         String p=parent.getCanonicalPath(), c=child.getCanonicalPath();
-        return c.equals(p) || c.startsWith(p+File.separator);
+        return c.equals(p);
     }
 
     private static void ensureDirectory(File directory) throws IOException {
