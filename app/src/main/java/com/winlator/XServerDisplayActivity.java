@@ -480,7 +480,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private void exit() {
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
-        runtimeSessionActive = false;
+        if (ownsRuntimeSession) {
+            RuntimeSessionGuard.endSession();
+            ownsRuntimeSession = false;
+        }
 
         Intent intent = getIntent();
         if (intent.hasExtra("exec_path")) {
