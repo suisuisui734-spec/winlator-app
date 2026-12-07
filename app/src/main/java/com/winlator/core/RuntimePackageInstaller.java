@@ -21,7 +21,25 @@ import java.util.Set;
  * extracted as if they were ordinary Wine runtimes.
  */
 public final class RuntimePackageInstaller {
+    static final long MAX_ARCHIVE_ENTRIES = 250_000L;
+    static final long MAX_ENTRY_BYTES = 2L * 1024L * 1024L * 1024L;
+    static final long MAX_TOTAL_EXTRACTED_BYTES = 8L * 1024L * 1024L * 1024L;
+
     private RuntimePackageInstaller() {}
+
+    static long validateArchiveLimits(long entryCount, long entrySize, long totalBytes) throws IOException {
+        if (entryCount <= 0 || entryCount > MAX_ARCHIVE_ENTRIES) {
+            throw new IOException("Runtime archive contains too many entries");
+        }
+        if (entrySize < 0 || entrySize > MAX_ENTRY_BYTES) {
+            throw new IOException("Runtime archive entry exceeds the permitted size");
+        }
+        if (totalBytes < 0 || totalBytes > MAX_TOTAL_EXTRACTED_BYTES ||
+                entrySize > MAX_TOTAL_EXTRACTED_BYTES - totalBytes) {
+            throw new IOException("Runtime archive exceeds the total extraction limit");
+        }
+        return totalBytes + entrySize;
+    }
 
     /**
      * Imports a user-selected standalone Wine archive and creates its metadata.
@@ -195,7 +213,11 @@ public final class RuntimePackageInstaller {
              TarArchiveInputStream tar = new TarArchiveInputStream(compressed)) {
             TarArchiveEntry entry;
             byte[] buffer = new byte[32768];
+            long entryCount = 0;
+            long totalExtractedBytes = 0;
             while ((entry = tar.getNextTarEntry()) != null) {
+                entryCount++;
+                validateArchiveLimits(entryCount, entry.getSize(), totalExtractedBytes);
                 String name = entry.getName();
                 File output = resolveEntry(destination, name);
                 String normalized = output.getCanonicalPath();
@@ -219,9 +241,21 @@ public final class RuntimePackageInstaller {
                 if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
                     throw new IOException("Unable to create parent directory: " + name);
                 }
+                long actualEntryBytes = 0;
                 try (FileOutputStream out = new FileOutputStream(output)) {
                     int count;
-                    while ((count = tar.read(buffer)) != -1) out.write(buffer, 0, count);
+                    while ((count = tar.read(buffer)) != -1) {
+                        if (count > MAX_ENTRY_BYTES - actualEntryBytes ||
+                                count > MAX_TOTAL_EXTRACTED_BYTES - totalExtractedBytes) {
+                            throw new IOException("Runtime archive extraction limit exceeded");
+                        }
+                        actualEntryBytes += count;
+                        totalExtractedBytes += count;
+                        out.write(buffer, 0, count);
+                    }
+                }
+                if (actualEntryBytes != entry.getSize()) {
+                    throw new IOException("Runtime archive entry size does not match its header: " + name);
                 }
                 int mode = entry.getMode() & 0777;
                 FileUtils.chmod(output, mode == 0 ? 0644 : mode);
