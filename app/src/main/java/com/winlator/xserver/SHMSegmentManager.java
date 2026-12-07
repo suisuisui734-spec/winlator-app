@@ -31,4 +31,10 @@ public class SHMSegmentManager {
     public ByteBuffer getData(int xid) {
         return shmSegments.get(xid);
     }
+
+    public void detachAll() {
+        for (int i = shmSegments.size() - 1; i >= 0; i--) {
+            detach(shmSegments.keyAt(i));
+        }
+    }
 }
