@@ -13,6 +13,7 @@ import com.winlator.core.AppUtils;
 import com.winlator.core.DownloadProgressDialog;
 import com.winlator.core.FileUtils;
 import com.winlator.core.PreloaderDialog;
+import com.winlator.core.RuntimeSessionGuard;
 import com.winlator.core.TarCompressorUtils;
 import com.winlator.core.WineInfo;
 
@@ -45,6 +46,10 @@ public abstract class RootFSInstaller {
     }
 
     public static void install(final MainActivity activity) {
+        if (!RuntimeSessionGuard.tryBeginMaintenance()) {
+            AppUtils.showToast(activity, "Close the running game before updating system files.");
+            return;
+        }
         AppUtils.keepScreenOn(activity);
         RootFS rootFS = RootFS.find(activity);
         final File rootDir = rootFS.getRootDir();
@@ -54,26 +59,34 @@ public abstract class RootFSInstaller {
         final DownloadProgressDialog dialog = new DownloadProgressDialog(activity);
         dialog.show(R.string.installing_system_files);
         Executors.newSingleThreadExecutor().execute(() -> {
-            clearRootDir(rootDir);
-            final long contentLength = TarCompressorUtils.getContentLength(TarCompressorUtils.Type.ZSTD, activity, FILENAME, rootDir);
-            AtomicLong totalSizeRef = new AtomicLong();
+            try {
+                clearRootDir(rootDir);
+                final long contentLength = TarCompressorUtils.getContentLength(TarCompressorUtils.Type.ZSTD, activity, FILENAME, rootDir);
+                AtomicLong totalSizeRef = new AtomicLong();
 
-            boolean success = TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, activity, FILENAME, rootDir, (file, size) -> {
-                if (size > 0) {
-                    long totalSize = totalSizeRef.addAndGet(size);
-                    final int progress = (int)(((float)totalSize / contentLength) * 100);
-                    activity.runOnUiThread(() -> dialog.setProgress(progress));
+                boolean success = TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, activity, FILENAME, rootDir, (file, size) -> {
+                    if (size > 0) {
+                        long totalSize = totalSizeRef.addAndGet(size);
+                        final int progress = contentLength > 0
+                                ? (int)Math.min(100L, (totalSize * 100L) / contentLength) : 0;
+                        activity.runOnUiThread(() -> dialog.setProgress(progress));
+                    }
+                    return file;
+                });
+
+                if (success) {
+                    rootFS.createRFSVersionFile(LATEST_VERSION);
+                    resetContainerRFSVersions(activity);
                 }
-                return file;
-            });
-
-            if (success) {
-                rootFS.createRFSVersionFile(LATEST_VERSION);
-                resetContainerRFSVersions(activity);
+                else AppUtils.showToast(activity, R.string.unable_to_install_system_files);
             }
-            else AppUtils.showToast(activity, R.string.unable_to_install_system_files);
-
-            dialog.closeOnUiThread();
+            catch (RuntimeException error) {
+                AppUtils.showToast(activity, R.string.unable_to_install_system_files);
+            }
+            finally {
+                RuntimeSessionGuard.endMaintenance();
+                dialog.closeOnUiThread();
+            }
         });
     }
 
