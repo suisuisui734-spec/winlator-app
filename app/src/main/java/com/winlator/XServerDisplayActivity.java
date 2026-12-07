@@ -105,6 +105,11 @@ import java.util.Iterator;
 import java.util.concurrent.Executors;
 
 public class XServerDisplayActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+    private static volatile boolean runtimeSessionActive;
+
+    public static boolean isRuntimeSessionActive() {
+        return runtimeSessionActive;
+    }
     private XServerView xServerView;
     private InputControlsView inputControlsView;
     private TouchpadView touchpadView;
@@ -379,6 +384,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     protected void onDestroy() {
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
+        runtimeSessionActive = false;
         if (memoryPressureManager != null) {
             memoryPressureManager.close();
             memoryPressureManager = null;
@@ -470,6 +476,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private void exit() {
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
+        runtimeSessionActive = false;
 
         Intent intent = getIntent();
         if (intent.hasExtra("exec_path")) {
@@ -622,6 +629,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             overrideEnvVars = null;
         }
         environment.startEnvironmentComponents();
+        runtimeSessionActive = true;
 
         winHandler.start();
         envVars.clear();
