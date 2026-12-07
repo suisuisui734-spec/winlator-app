@@ -108,6 +108,15 @@ public final class MemoryPressureManager implements AutoCloseable {
         return new Snapshot(total, available, pss, info.lowMemory);
     }
 
+    public void logSnapshot(String phase) {
+        Snapshot value = snapshot();
+        Log.i(TAG, "phase=" + phase + ", profile=" + value.profile +
+                ", appPssMiB=" + (value.appPssBytes / (1024 * 1024)) +
+                ", availableMiB=" + (value.availableRamBytes / (1024 * 1024)) +
+                ", totalRamMiB=" + (value.totalRamBytes / (1024 * 1024)) +
+                ", lowMemory=" + value.lowMemory);
+    }
+
     public void onTrimMemory(int level) {
         Snapshot snapshot = snapshot();
         boolean critical = snapshot.lowMemory ||
