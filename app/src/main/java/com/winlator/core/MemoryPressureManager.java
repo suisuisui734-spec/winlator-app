@@ -51,6 +51,7 @@ public final class MemoryPressureManager implements AutoCloseable {
         final String name;
         final CacheEvictor evictor;
         boolean inUse;
+        long lastUsedNanos = System.nanoTime();
 
         CacheEntry(String name, CacheEvictor evictor) {
             this.name = name;
@@ -67,7 +68,16 @@ public final class MemoryPressureManager implements AutoCloseable {
 
         public void setInUse(boolean inUse) {
             synchronized (lock) {
-                if (entry != null && !closed) entry.inUse = inUse;
+                if (entry != null && !closed) {
+                    entry.inUse = inUse;
+                    if (inUse) entry.lastUsedNanos = System.nanoTime();
+                }
+            }
+        }
+
+        public void markUsed() {
+            synchronized (lock) {
+                if (entry != null && !closed) entry.lastUsedNanos = System.nanoTime();
             }
         }
 
@@ -141,10 +151,13 @@ public final class MemoryPressureManager implements AutoCloseable {
             }
         }
 
-        for (CacheEntry cache : candidates) {
+        candidates.sort((left, right) -> Long.compare(left.lastUsedNanos, right.lastUsedNanos));
+        int evictionCount = critical ? candidates.size() : Math.min(1, candidates.size());
+        for (int i = 0; i < evictionCount; i++) {
+            CacheEntry cache = candidates.get(i);
             try {
                 cache.evictor.evict(critical);
-                Log.d(TAG, "Evicted inactive cache: " + cache.name);
+                Log.d(TAG, "Evicted least-recently-used inactive cache: " + cache.name);
             }
             catch (RuntimeException error) {
                 Log.w(TAG, "Cache eviction failed: " + cache.name, error);
