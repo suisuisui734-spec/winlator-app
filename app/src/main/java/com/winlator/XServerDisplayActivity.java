@@ -51,6 +51,7 @@ import com.winlator.core.FileUtils;
 import com.winlator.core.GeneralComponents;
 import com.winlator.core.KeyValueSet;
 import com.winlator.core.LocaleHelper;
+import com.winlator.core.MemoryPressureManager;
 import com.winlator.core.PreloaderDialog;
 import com.winlator.core.ProtonLaunchAdapter;
 import com.winlator.core.ProcessHelper;
@@ -137,11 +138,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public int frameRatingWindowId = -1;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
+    private MemoryPressureManager memoryPressureManager;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         AppUtils.setActivityTheme(this);
         super.onCreate(savedInstanceState);
+        memoryPressureManager = new MemoryPressureManager(this);
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
         setContentView(R.layout.xserver_display_activity);
@@ -359,9 +362,27 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (memoryPressureManager != null) memoryPressureManager.onTrimMemory(level);
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        if (memoryPressureManager != null) {
+            memoryPressureManager.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE);
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
+        if (memoryPressureManager != null) {
+            memoryPressureManager.close();
+            memoryPressureManager = null;
+        }
         ForegroundService.stopSession(this);
         super.onDestroy();
     }
