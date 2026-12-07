@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -141,11 +142,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private String screenEffectProfile;
     private MemoryPressureManager memoryPressureManager;
     private boolean ownsRuntimeSession;
+    private long activityStartElapsedMs;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         AppUtils.setActivityTheme(this);
         super.onCreate(savedInstanceState);
+        activityStartElapsedMs = SystemClock.elapsedRealtime();
         memoryPressureManager = new MemoryPressureManager(this);
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
@@ -381,6 +384,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     protected void onDestroy() {
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
+        if (memoryPressureManager != null) memoryPressureManager.logSnapshot("session-stopped");
         if (ownsRuntimeSession) {
             RuntimeSessionGuard.endSession();
             ownsRuntimeSession = false;
@@ -644,6 +648,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         winHandler.start();
+        if (memoryPressureManager != null) {
+            memoryPressureManager.logSnapshot("session-started startupMs=" +
+                    (SystemClock.elapsedRealtime() - activityStartElapsedMs));
+        }
         envVars.clear();
         graphicsDriver = null;
         dxwrapperConfig = null;
