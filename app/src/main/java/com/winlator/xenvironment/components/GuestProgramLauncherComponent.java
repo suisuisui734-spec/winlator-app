@@ -3,6 +3,7 @@ package com.winlator.xenvironment.components;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Process;
+import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.preference.PreferenceManager;
@@ -144,13 +145,16 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         if (!shmDir.isDirectory()) shmDir.mkdirs();
 
         String command = rootDir+"/usr/local/bin/box64 "+guestExecutable;
-
-        return ProcessHelper.exec(command, envVars, rootDir, (status) -> {
+        long launchStartMs = SystemClock.elapsedRealtime();
+        int launchedPid = ProcessHelper.exec(command, envVars, rootDir, (status) -> {
             synchronized (lock) {
                 pid = -1;
             }
             if (terminationCallback != null) terminationCallback.call(status);
         });
+        Log.i("GuestProgramLauncher", "guest process spawn completed in " +
+                (SystemClock.elapsedRealtime() - launchStartMs) + " ms, pid=" + launchedPid);
+        return launchedPid;
     }
 
     private static void appendExistingLibraryPath(StringBuilder paths, File directory) {
