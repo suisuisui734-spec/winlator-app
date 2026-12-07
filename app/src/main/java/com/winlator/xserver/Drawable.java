@@ -30,10 +30,17 @@ public class Drawable extends XResource {
 
     public Drawable(int id, int width, int height, Visual visual) {
         super(id);
+        if (width <= 0 || height <= 0 || width > Short.MAX_VALUE || height > Short.MAX_VALUE) {
+            throw new IllegalArgumentException("Drawable dimensions are outside supported bounds");
+        }
+        long byteCount = (long) width * (long) height * 4L;
+        if (byteCount > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Drawable buffer exceeds the maximum direct-buffer capacity");
+        }
         this.width = (short)width;
         this.height = (short)height;
         this.visual = visual;
-        this.data = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
+        this.data = ByteBuffer.allocateDirect((int)byteCount).order(ByteOrder.LITTLE_ENDIAN);
     }
 
     public static Drawable fromBitmap(Bitmap bitmap) {
@@ -110,7 +117,14 @@ public class Drawable extends XResource {
     }
 
     public ByteBuffer getImage(short x, short y, short width, short height) {
-        ByteBuffer dstData = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("Image dimensions must be positive");
+        }
+        long byteCount = (long) width * (long) height * 4L;
+        if (byteCount > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Image buffer exceeds the maximum direct-buffer capacity");
+        }
+        ByteBuffer dstData = ByteBuffer.allocateDirect((int)byteCount).order(ByteOrder.LITTLE_ENDIAN);
         if (this.data == null) return dstData;
 
         x = (short)Mathf.clamp(x, 0, this.width-1);
