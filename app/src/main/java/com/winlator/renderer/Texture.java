@@ -37,17 +37,20 @@ public class Texture {
     }
 
     public void allocateTexture(short width, short height, ByteBuffer data) {
-        generateTextureId();
+        // Reuse an existing GL name when storage is resized; generating a new
+        // name here would orphan the previous texture until context teardown.
+        if (!isAllocated()) generateTextureId();
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId);
 
-        if (data != null) {
-            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, format, width, height, 0, format, GLES20.GL_UNSIGNED_BYTE, data);
-        }
+        // A null buffer still allocates storage for subsequent GPU-to-GPU copies.
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, format, width, height, 0,
+                format, GLES20.GL_UNSIGNED_BYTE, data);
 
         setTextureParameters();
+        needsUpdate = false;
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0);
     }
 
