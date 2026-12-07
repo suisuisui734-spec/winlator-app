@@ -10,6 +10,8 @@ import java.nio.ByteBuffer;
 
 public class Texture {
     protected int textureId = 0;
+    protected short width;
+    protected short height;
     protected int wrapS = GLES20.GL_CLAMP_TO_EDGE;
     protected int wrapT = GLES20.GL_CLAMP_TO_EDGE;
     protected int magFilter = GLES20.GL_LINEAR;
@@ -37,17 +39,22 @@ public class Texture {
     }
 
     public void allocateTexture(short width, short height, ByteBuffer data) {
-        generateTextureId();
+        // Reuse an existing GL name when storage is resized; generating a new
+        // name here would orphan the previous texture until context teardown.
+        if (!isAllocated()) generateTextureId();
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId);
 
-        if (data != null) {
-            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, format, width, height, 0, format, GLES20.GL_UNSIGNED_BYTE, data);
-        }
+        // A null buffer still allocates storage for subsequent GPU-to-GPU copies.
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, format, width, height, 0,
+                format, GLES20.GL_UNSIGNED_BYTE, data);
 
         setTextureParameters();
+        this.width = width;
+        this.height = height;
+        needsUpdate = false;
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0);
     }
 
@@ -139,8 +146,15 @@ public class Texture {
     }
 
     public void copyFromSource(Texture source) {
-        if (!source.isAllocated()) source.allocateTexture(source.owner.width, source.owner.height, null);
-        if (!this.isAllocated()) this.allocateTexture(source.owner.width, source.owner.height, null);
+        short sourceWidth = source.owner != null ? source.owner.width : source.width;
+        short sourceHeight = source.owner != null ? source.owner.height : source.height;
+        if (sourceWidth <= 0 || sourceHeight <= 0) return;
+        if (!source.isAllocated() || source.width != sourceWidth || source.height != sourceHeight) {
+            source.allocateTexture(sourceWidth, sourceHeight, null);
+        }
+        if (!this.isAllocated() || this.width != sourceWidth || this.height != sourceHeight) {
+            this.allocateTexture(sourceWidth, sourceHeight, null);
+        }
         GLES32.glCopyImageSubData(
             source.textureId, GLES20.GL_TEXTURE_2D, 0, 0, 0, 0,
             this.textureId, GLES20.GL_TEXTURE_2D, 0, 0, 0, 0,
@@ -150,9 +164,12 @@ public class Texture {
     }
 
     public void copyFromReadBuffer(short width, short height) {
-        if (!isAllocated()) allocateTexture(width, height, null);
+        if (width <= 0 || height <= 0) return;
+        if (!isAllocated() || this.width != width || this.height != height) {
+            allocateTexture(width, height, null);
+        }
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId);
-        GLES20.glCopyTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 0, 0, width, height, 0);
+        GLES20.glCopyTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0);
         GLES20.glFlush();
     }

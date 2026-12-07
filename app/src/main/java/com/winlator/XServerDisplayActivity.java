@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -51,7 +52,10 @@ import com.winlator.core.FileUtils;
 import com.winlator.core.GeneralComponents;
 import com.winlator.core.KeyValueSet;
 import com.winlator.core.LocaleHelper;
+import com.winlator.core.MemoryPressureManager;
+import com.winlator.core.RuntimeSessionGuard;
 import com.winlator.core.PreloaderDialog;
+import com.winlator.core.ProtonLaunchAdapter;
 import com.winlator.core.ProcessHelper;
 import com.winlator.core.StringUtils;
 import com.winlator.core.TarCompressorUtils;
@@ -136,11 +140,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public int frameRatingWindowId = -1;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
+    private MemoryPressureManager memoryPressureManager;
+    private boolean ownsRuntimeSession;
+    private long activityStartElapsedMs;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         AppUtils.setActivityTheme(this);
         super.onCreate(savedInstanceState);
+        activityStartElapsedMs = SystemClock.elapsedRealtime();
+        memoryPressureManager = new MemoryPressureManager(this);
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
         setContentView(R.layout.xserver_display_activity);
@@ -175,7 +184,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             // Resolve the selected runtime after switching the active container symlink.
             rootFS = RootFS.find(this);
 
-            boolean wineprefixNeedsUpdate = container.getExtra("wineprefixNeedsUpdate").equals("t");
+            if (!rootFS.isRuntimeAvailable() ||
+                    (rootFS.isProtonRuntime() && !ProtonLaunchAdapter.isContainerPrefixValid(rootFS))) {
+                AppUtils.showToast(this, rootFS.isProtonRuntime() ?
+                        "Runtime Proton atau prefix container tidak valid. Periksa ulang paket WCP." :
+                        "Runtime yang dipilih tidak tersedia. Gunakan runtime Wine yang terpasang.");
+                finish();
+                return;
+            }
+
+            boolean wineprefixNeedsUpdate = !rootFS.isProtonRuntime() && container.getExtra("wineprefixNeedsUpdate").equals("t");
             if (wineprefixNeedsUpdate) {
                 preloaderDialog.show(R.string.updating_system_files);
                 WineUtils.updateWineprefix(this, (status) -> {
@@ -195,7 +213,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             String wineVersion = container.getWineVersion();
             wineInfo = WineInfo.fromIdentifier(this, wineVersion);
 
-            if (wineInfo != WineInfo.MAIN_WINE_INFO) rootFS.setWinePath(wineInfo.path);
+            if (!rootFS.isProtonRuntime() && wineInfo != WineInfo.MAIN_WINE_INFO) rootFS.setWinePath(wineInfo.path);
 
             String shortcutPath = getIntent().getStringExtra("shortcut_path");
             if (shortcutPath != null && !shortcutPath.isEmpty()) shortcut = new Shortcut(container, new File(shortcutPath));
@@ -277,7 +295,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         Executors.newSingleThreadExecutor().execute(() -> {
             if (!isGenerateWineprefix()) {
-                setupWineSystemFiles();
+                if (rootFS.isProtonRuntime()) setupProtonSystemFiles();
+                else setupWineSystemFiles();
                 extractGraphicsDriverFiles();
                 changeWineAudioDriver();
             }
@@ -348,9 +367,32 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (memoryPressureManager != null) memoryPressureManager.onTrimMemory(level);
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        if (memoryPressureManager != null) {
+            memoryPressureManager.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE);
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
+        if (memoryPressureManager != null) memoryPressureManager.logSnapshot("session-stopped");
+        if (ownsRuntimeSession) {
+            RuntimeSessionGuard.endSession();
+            ownsRuntimeSession = false;
+        }
+        if (memoryPressureManager != null) {
+            memoryPressureManager.close();
+            memoryPressureManager = null;
+        }
         ForegroundService.stopSession(this);
         super.onDestroy();
     }
@@ -438,6 +480,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private void exit() {
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
+        if (ownsRuntimeSession) {
+            RuntimeSessionGuard.endSession();
+            ownsRuntimeSession = false;
+        }
 
         Intent intent = getIntent();
         if (intent.hasExtra("exec_path")) {
@@ -448,6 +494,20 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
         else AppUtils.restartApplication(this);
         ForegroundService.stopSession(this);
+    }
+
+    private void setupProtonSystemFiles() {
+        String appVersion = String.valueOf(AppUtils.getVersionCode(this));
+        String rfsVersion = String.valueOf(rootFS.getVersion());
+        if (!container.getExtra("protonAppVersion").equals(appVersion) ||
+                !container.getExtra("rfsVersion").equals(rfsVersion)) {
+            // Install Winlator's helper executables and compatibility registry
+            // tweaks without replacing Proton's Wine DLLs with built-in Wine files.
+            applyGeneralPatches(container);
+            container.putExtra("protonAppVersion", appVersion);
+            container.putExtra("rfsVersion", rfsVersion);
+            container.saveData();
+        }
     }
 
     private void setupWineSystemFiles() {
@@ -575,9 +635,26 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             envVars.putAll(overrideEnvVars);
             overrideEnvVars = null;
         }
-        environment.startEnvironmentComponents();
+        if (!RuntimeSessionGuard.tryStartSession()) {
+            AppUtils.showToast(this, "System maintenance is active. Try again when it finishes.");
+            finish();
+            return;
+        }
+        ownsRuntimeSession = true;
+        try {
+            environment.startEnvironmentComponents();
+        }
+        catch (RuntimeException error) {
+            RuntimeSessionGuard.endSession();
+            ownsRuntimeSession = false;
+            throw error;
+        }
 
         winHandler.start();
+        if (memoryPressureManager != null) {
+            memoryPressureManager.logSnapshot("session-started startupMs=" +
+                    (SystemClock.elapsedRealtime() - activityStartElapsedMs));
+        }
         envVars.clear();
         graphicsDriver = null;
         dxwrapperConfig = null;

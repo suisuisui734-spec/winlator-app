@@ -13,6 +13,7 @@ public class SysVSharedMemoryComponent extends EnvironmentComponent {
     private XConnectorEpoll connector;
     public final UnixSocketConfig socketConfig;
     private SysVSharedMemory sysVSharedMemory;
+    private SHMSegmentManager shmSegmentManager;
     private final XServer xServer;
 
     public SysVSharedMemoryComponent(XServer xServer, UnixSocketConfig socketConfig) {
@@ -27,7 +28,8 @@ public class SysVSharedMemoryComponent extends EnvironmentComponent {
         connector = new XConnectorEpoll(socketConfig, new SysVSHMConnectionHandler(sysVSharedMemory), new SysVSHMRequestHandler());
         connector.start();
 
-        xServer.setSHMSegmentManager(new SHMSegmentManager(sysVSharedMemory));
+        shmSegmentManager = new SHMSegmentManager(sysVSharedMemory);
+        xServer.setSHMSegmentManager(shmSegmentManager);
     }
 
     @Override
@@ -37,6 +39,14 @@ public class SysVSharedMemoryComponent extends EnvironmentComponent {
             connector = null;
         }
 
-        sysVSharedMemory.deleteAll();
+        if (shmSegmentManager != null) {
+            shmSegmentManager.detachAll();
+            xServer.setSHMSegmentManager(null);
+            shmSegmentManager = null;
+        }
+        if (sysVSharedMemory != null) {
+            sysVSharedMemory.deleteAll();
+            sysVSharedMemory = null;
+        }
     }
 }

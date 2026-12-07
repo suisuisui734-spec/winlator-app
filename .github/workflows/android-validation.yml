@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/multi-runtime-x64
+      - feature/proton-launch-adapter
   pull_request:
     branches:
       - feature/multi-runtime-x64
+      - feature/proton-launch-adapter
   workflow_dispatch:
 
 permissions:
