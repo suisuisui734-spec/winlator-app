@@ -111,10 +111,10 @@ public final class MemoryPressureManager implements AutoCloseable {
     public void onTrimMemory(int level) {
         Snapshot snapshot = snapshot();
         boolean critical = snapshot.lowMemory ||
-                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE;
+                level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE;
         boolean shouldEvict = snapshot.lowMemory ||
-                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
                 level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND;
 
         Log.i(TAG, "trim level=" + level + ", profile=" + snapshot.profile +
