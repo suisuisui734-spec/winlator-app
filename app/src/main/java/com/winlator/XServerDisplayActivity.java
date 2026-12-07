@@ -52,6 +52,7 @@ import com.winlator.core.GeneralComponents;
 import com.winlator.core.KeyValueSet;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.MemoryPressureManager;
+import com.winlator.core.RuntimeSessionGuard;
 import com.winlator.core.PreloaderDialog;
 import com.winlator.core.ProtonLaunchAdapter;
 import com.winlator.core.ProcessHelper;
@@ -105,11 +106,6 @@ import java.util.Iterator;
 import java.util.concurrent.Executors;
 
 public class XServerDisplayActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
-    private static volatile boolean runtimeSessionActive;
-
-    public static boolean isRuntimeSessionActive() {
-        return runtimeSessionActive;
-    }
     private XServerView xServerView;
     private InputControlsView inputControlsView;
     private TouchpadView touchpadView;
@@ -384,7 +380,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     protected void onDestroy() {
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
-        runtimeSessionActive = false;
+        RuntimeSessionGuard.endSession();
         if (memoryPressureManager != null) {
             memoryPressureManager.close();
             memoryPressureManager = null;
@@ -628,8 +624,18 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             envVars.putAll(overrideEnvVars);
             overrideEnvVars = null;
         }
-        environment.startEnvironmentComponents();
-        runtimeSessionActive = true;
+        if (!RuntimeSessionGuard.tryStartSession()) {
+            AppUtils.showToast(this, "System maintenance is active. Try again when it finishes.");
+            finish();
+            return;
+        }
+        try {
+            environment.startEnvironmentComponents();
+        }
+        catch (RuntimeException error) {
+            RuntimeSessionGuard.endSession();
+            throw error;
+        }
 
         winHandler.start();
         envVars.clear();
