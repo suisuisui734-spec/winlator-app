@@ -28,6 +28,9 @@ public class SysVSharedMemory {
     }
 
     public int get(long size) {
+        // Direct ByteBuffers are int-indexed on Android; reject invalid sizes
+        // before asking ashmem to reserve kernel memory.
+        if (size <= 0 || size > Integer.MAX_VALUE) return -1;
         synchronized (shmemories) {
             int index = shmemories.size();
             int fd = ashmemCreateRegion(index, size);
@@ -46,6 +49,12 @@ public class SysVSharedMemory {
         synchronized (shmemories) {
             SHMemory shmemory = shmemories.get(shmid);
             if (shmemory != null) {
+                // Release the mapping before dropping the last Java reference.
+                // deleteAll() is called after the SHM connector has stopped.
+                if (shmemory.data != null) {
+                    unmapSHMSegment(shmemory.data, shmemory.size);
+                    shmemory.data = null;
+                }
                 if (shmemory.fd != -1) {
                     XConnectorEpoll.closeFd(shmemory.fd);
                     shmemory.fd = -1;
@@ -65,7 +74,9 @@ public class SysVSharedMemory {
         synchronized (shmemories) {
             SHMemory shmemory = shmemories.get(shmid);
             if (shmemory != null) {
-                if (shmemory.data == null) shmemory.data = mapSHMSegment(shmemory.fd, shmemory.size, 0, true);
+                if (shmemory.data == null && shmemory.fd != -1) {
+                    shmemory.data = mapSHMSegment(shmemory.fd, shmemory.size, 0, true);
+                }
                 return shmemory.data;
             }
             else return null;
