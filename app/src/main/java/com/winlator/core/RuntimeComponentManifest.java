@@ -47,7 +47,8 @@ public final class RuntimeComponentManifest {
         final Type type;
         try { type=Type.valueOf(typeName); }
         catch (IllegalArgumentException e) { throw new JSONException("Unsupported component type: "+typeName); }
-        if (!validAbi(hostAbi) || !validAbi(guestAbi)) throw new JSONException("Unsupported ABI declaration");
+        if (!validAbi(hostAbi) || !validAbi(guestAbi) || !validTypeAbi(type,hostAbi,guestAbi))
+            throw new JSONException("Unsupported ABI declaration for component type");
         return new RuntimeComponentManifest(id,name,version,type,hostAbi,guestAbi,packageName,sha,
                 readStringArray(object.optJSONArray("dependencies")),
                 readStringArray(object.optJSONArray("gpuVendors")));
@@ -70,6 +71,20 @@ public final class RuntimeComponentManifest {
             result.add(value);
         }
         return result;
+    }
+
+    private static boolean validTypeAbi(Type type,String host,String guest) {
+        switch(type) {
+            case BOX64: return "arm64-v8a".equals(host) && "x86_64".equals(guest);
+            case VULKAN_DRIVER:
+            case OPENGL_DRIVER: return "arm64-v8a".equals(host) && "all".equals(guest);
+            case WINE:
+            case DXVK:
+            case VKD3D:
+            case WINED3D: return ("all".equals(host) || "arm64-v8a".equals(host)) && "x86_64".equals(guest);
+            case AUDIO: return ("all".equals(host) || "arm64-v8a".equals(host)) && "all".equals(guest);
+            default: return false;
+        }
     }
 
     private static boolean validAbi(String abi) {
