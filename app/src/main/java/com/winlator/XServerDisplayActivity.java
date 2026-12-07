@@ -140,6 +140,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
     private MemoryPressureManager memoryPressureManager;
+    private boolean ownsRuntimeSession;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -380,7 +381,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     protected void onDestroy() {
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
-        RuntimeSessionGuard.endSession();
+        if (ownsRuntimeSession) {
+            RuntimeSessionGuard.endSession();
+            ownsRuntimeSession = false;
+        }
         if (memoryPressureManager != null) {
             memoryPressureManager.close();
             memoryPressureManager = null;
@@ -629,11 +633,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             finish();
             return;
         }
+        ownsRuntimeSession = true;
         try {
             environment.startEnvironmentComponents();
         }
         catch (RuntimeException error) {
             RuntimeSessionGuard.endSession();
+            ownsRuntimeSession = false;
             throw error;
         }
 
